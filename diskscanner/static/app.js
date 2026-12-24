@@ -199,6 +199,78 @@ async function showGrowth() {
   applyFilter();
 }
 
+/* Suggestions */
+const date = (seconds) => new Date(seconds * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+function checkbox(label, items) {
+  const box = el("input", { type: "checkbox", checked: items.every((i) => selected.has(i.path)) });
+  box.setAttribute("aria-label", "Select " + label);
+  box.dataset.paths = JSON.stringify(items.map((i) => i.path));
+  box.onchange = () => {
+    for (const i of items) box.checked ? selected.set(i.path, i) : selected.delete(i.path);
+    showSelection();
+  };
+  return box;
+}
+
+const show = (label, item) => button("Show", "Show " + label + " in Finder", () => api("/api/reveal", { id: item.id, file: item.file }));
+
+function card(label, parts, lines, bytes, actions, box) {
+  const li = el("li", {}, el("div", { className: "row suggestion" },
+    box ?? el("span", { className: "lockicon" }),
+    el("div", { className: "name" }, el("strong", { textContent: label }), ...lines.map((t) => el("small", { textContent: t }))),
+    el("span", { className: "size", textContent: size(bytes) }),
+    el("span", { className: "actions" }, ...actions)));
+  li.dataset.text = [label, ...parts].join(" ").toLowerCase();
+  return li;
+}
+
+function suggestionRow(s) {
+  const more = s.items.length > 1 ? `, with ${s.items.length - 1} shared model file(s)` : "";
+  const trash = button("Move to Trash", "Move " + s.name + " to Trash", () => askToTrash(s.items), "btn small trash");
+  return card(s.name, [s.where], [
+    s.where + more,
+    "Why: " + s.why,
+    "If deleted: " + s.effect,
+    `Last changed ${date(s.changed)}. Last opened ${s.opened ? "about " + date(s.opened) : "unknown"}.`,
+  ], s.bytes, [show(s.name, s.items[0]), trash], checkbox(s.name, s.items));
+}
+
+function group(id, title, intro, total, rows, none) {
+  const head = el("h2", { id, textContent: title });
+  if (total !== null) head.append(el("span", { className: "size", textContent: size(total) }));
+  const section = el("div", { className: "group" }, head, el("p", { className: "muted", textContent: intro }),
+    el("div", { className: "card" }, el("ul", { className: "list" }, ...(rows.length ? rows : [empty(none)]))));
+  section.setAttribute("role", "group");
+  section.setAttribute("aria-labelledby", id);
+  return section;
+}
+
+async function showSuggestions() {
+  const panel = $("#suggest");
+  if (!panel.childElementCount) panel.replaceChildren(el("p", { className: "muted", textContent: "Looking for things to delete..." }));
+  const found = await api("/api/suggestions");
+  const groups = [
+    group("g-safe", "Safe to clear", "Built or downloaded again when needed. Nothing is selected for you.",
+      found.safe.total, found.safe.rows.map(suggestionRow), "Nothing of 100 MB or more."),
+    group("g-check", "Check first", "You may still want these. Read what happens before you delete one.",
+      found.check.total, found.check.rows.map(suggestionRow), "Nothing of 100 MB or more."),
+  ];
+  if (found.temp.length) {
+    groups.push(group("g-temp", "Temporary build copies", "For information only. The task that made a copy removes it, so they cannot be moved from here.",
+      found.temp.reduce((n, t) => n + t.bytes, 0), found.temp.map((t) => card(t.path.split("/").pop(), [t.path], [
+        t.path,
+        t.in_use ? "In use, wait. Removed by its own task." : "Not open right now, but its task may still need it.",
+      ], t.bytes, [show(t.path, t)])), ""));
+  }
+  if (found.look.length) {
+    groups.push(group("g-look", "Worth a look", "These grew since the last scan. Disk Scanner does not know what they are, so it makes no claim that they can be deleted.",
+      null, found.look.map((r) => card(r.where, [r.path], [`Grew by ${size(r.change)} since the last scan.`], r.bytes, [show(r.where, r)])), ""));
+  }
+  panel.replaceChildren(el("p", { className: "muted note", textContent: "\"Last opened\" is approximate: macOS does not record it exactly." }), ...groups);
+  applyFilter();
+}
+
 /* Selection and Trash */
 function picked() {
   // A selected folder already includes what is inside it.
@@ -211,6 +283,7 @@ function showSelection() {
   $("#selection").hidden = !items.length;
   $("#picked").textContent = `${items.length} selected, ${size(items.reduce((n, i) => n + i.bytes, 0))}`;
   for (const box of document.querySelectorAll("input[type=checkbox][data-path]")) box.checked = selected.has(box.dataset.path);
+  for (const box of document.querySelectorAll("input[type=checkbox][data-paths]")) box.checked = JSON.parse(box.dataset.paths).every((p) => selected.has(p));
 }
 
 async function askToTrash(items) {
@@ -303,7 +376,7 @@ async function showStatus(s) {
     el("ul", { className: "plain" }, ...s.denied.map((path) => el("li", { textContent: path }))));
 }
 
-const views = { folders: showFolders, tools: showTools, grew: showGrowth };
+const views = { folders: showFolders, tools: showTools, grew: showGrowth, suggest: showSuggestions };
 const current = () => $('[role=tab][aria-selected="true"]').dataset.view;
 
 async function refresh() {
@@ -351,6 +424,7 @@ $("#rescan").onclick = async () => {
   expanded.clear();
   folder = 0;
   ready = false;
+  $("#suggest").replaceChildren();
   showSelection();
   notice();
   poll();
@@ -359,7 +433,7 @@ $("#rescan").onclick = async () => {
 async function poll() {
   try {
     const s = await api("/api/status");
-    if (s.version !== 2) {
+    if (s.version !== 3) {
       notice(el("p", { textContent: "Disk Scanner was updated. Close its Terminal window and open DiskScanner.command again." }));
       return;
     }

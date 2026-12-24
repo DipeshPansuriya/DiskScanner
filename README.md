@@ -27,6 +27,10 @@ Every move is written to `data/trash.log`.
 - **Folders**: tree, largest first. Files of 100 MB or more are listed by name.
 - **By tool**: AI models, build output, package caches, Docker, app data, temporary files and more.
 - **What grew**: change since an earlier scan. The last 30 scans are kept in `data/`.
+- **Suggestions**: what you could delete, 100 MB and up. **Safe to clear** is built or downloaded again by itself.
+  **Check first** you may still want. Nothing is preselected; moving uses the same check and Trash dialog.
+  Temporary build copies and unknown folders that grew are shown for information only.
+  "Last opened" is approximate. To add a rule, add one line to `RULES` in `diskscanner/suggest.py`.
 
 ## Good to know
 - Sizes are space on disk. 1 GB = 1,000,000,000 bytes (Finder uses the same). `du -h` uses 1024.

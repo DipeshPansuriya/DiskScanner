@@ -9,14 +9,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import report, scan, trash
+from . import report, scan, suggest, trash
 
 STATIC = Path(__file__).parent / "static"
 PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 
 
-VERSION = 2
+VERSION = 3
 
 
 def show_in_finder(path):
@@ -38,6 +38,9 @@ class App:
         self.state = {"state": "idle", "progress": {"files": 0, "bytes": 0}}
         self.disk = report.disk_info()
         self.started = 0
+        self.suggest_minimum = suggest.MINIMUM
+        self.found = (None, None)     # (the scan it was worked out for, the suggestions)
+        self.finding = threading.Lock()
 
     def start_scan(self):
         with self.lock:
@@ -111,6 +114,27 @@ class App:
                           for x in g["items"] if x["bytes"]]
         return groups
 
+    def suggestions(self):
+        with self.finding:
+            tree = self.tree
+            if self.found[0] is not tree:
+                earlier = report.list_snapshots(self.data_dir)[1:]   # the newest one is this scan
+                snapshot = report.load_snapshot(self.data_dir, earlier[0]) if earlier else None
+                tmp = self.bin.guard.tmp
+                self.found = (tree, suggest.suggestions(tree, self.home, tmp, self.bin.guard, self.bin._open(),
+                                                        snapshot=snapshot, minimum=self.suggest_minimum))
+            return suggest.current(self.found[1], tree)
+
+    def preview(self, items):
+        plan = self.bin.preview(self.tree, items)
+        tree, found = self.found
+        if tree is self.tree:   # say what the suggestion said, not the general group text
+            says = {x["path"]: f"{row['name']}. {row['effect']}" for level in ("safe", "check")
+                    for row in found[level]["rows"] for x in row["items"]}
+            for row in plan["items"]:
+                row["what"] = says.get(row["path"], row["what"])
+        return plan
+
     def changes(self, since):
         rows = report.diff(self.tree, report.load_snapshot(self.data_dir, since))
         for r in rows:
@@ -168,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, app.rows(i))
             if url.path == "/api/groups":
                 return self.send(200, {"groups": app.groups()})
+            if url.path == "/api/suggestions":
+                return self.send(200, app.suggestions())
             if url.path == "/api/biggest":
                 return self.send(200, {"files": app.biggest()})
             if url.path == "/api/diff":
@@ -203,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
                     app.reveal(app.tree.item_path(body))
                     return self.send(200, {})
                 if path == "/api/preview":
-                    return self.send(200, app.bin.preview(app.tree, body.get("items")))
+                    return self.send(200, app.preview(body.get("items")))
                 return self.send(200, app.bin.move(app.tree, body.get("confirm")))
         except (ValueError, OSError) as e:
             return self.send(400, {"error": str(e)})

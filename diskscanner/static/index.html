@@ -28,6 +28,7 @@
       <button role="tab" id="tab-folders" data-view="folders" aria-controls="folders" aria-selected="true">Folders</button>
       <button role="tab" id="tab-tools" data-view="tools" aria-controls="tools" aria-selected="false" tabindex="-1">By tool</button>
       <button role="tab" id="tab-grew" data-view="grew" aria-controls="grew" aria-selected="false" tabindex="-1">What grew</button>
+      <button role="tab" id="tab-suggest" data-view="suggest" aria-controls="suggest" aria-selected="false" tabindex="-1">Suggestions</button>
     </nav>
     <input type="search" id="filter" placeholder="Filter shown items" aria-label="Filter shown items">
   </div>
@@ -44,6 +45,7 @@
     <label class="compare">Compare with <select id="since"></select></label>
     <div class="card"><ul id="changes" class="list"></ul></div>
   </section>
+  <section id="suggest" role="tabpanel" aria-labelledby="tab-suggest" hidden></section>
 
   <p class="muted note">Copied files can share the same space on disk (common with build copies). Sizes can look larger than the space you get back.</p>
   <details id="other" class="card"><summary>Space not in the folder list</summary><div></div></details>

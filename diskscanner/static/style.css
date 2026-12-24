@@ -85,6 +85,11 @@ details[open] > summary::before { rotate: 90deg; }
 summary .name { font-weight: 600; }
 .note { font-size: .82rem; }
 .plain { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.group h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 1.4rem .4rem .2rem; }
+.group > p { margin: 0 .4rem .6rem; }
+.row.suggestion { align-items: flex-start; padding-block: .6rem; }
+.suggestion > input, .suggestion > .lockicon { margin-top: .15rem; }
+.suggestion strong { display: block; font-weight: 600; }
 .loading { display: grid; gap: .8rem; padding: 1.2rem; }
 .loading span { height: 1.1rem; border-radius: 6px; background: var(--track); }
 

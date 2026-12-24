@@ -55,7 +55,7 @@ class Guard:
     """What may never be moved. Only items inside a few known places are even considered."""
 
     def __init__(self, home, hubs, own, tmp):
-        self.home = home
+        self.home, self.tmp = home, tmp
         h = _key(home)
         self.areas = [h, _key(tmp), "/applications", "/opt", "/private/tmp"]
         self.exact = {_key(p): why for p, why in [
@@ -120,7 +120,7 @@ def move_to_trash(path):
 def inspect(path, device):
     """Fresh facts about an item: identity, size, newest change, and why not to move it."""
     top = os.lstat(path)
-    facts = {"identity": (top.st_dev, top.st_ino), "bytes": 0, "newest": top.st_mtime, "problem": None}
+    facts = {"identity": (top.st_dev, top.st_ino), "bytes": 0, "newest": top.st_mtime, "opened": 0, "problem": None}
     if stat.S_ISLNK(top.st_mode) or os.path.realpath(path) != path:
         facts["problem"] = "Reached through a link"
         return facts
@@ -135,6 +135,8 @@ def inspect(path, device):
             seen.add(st.st_ino)
             facts["bytes"] += st.st_blocks * 512
         if not stat.S_ISDIR(st.st_mode):
+            if stat.S_ISREG(st.st_mode):
+                facts["opened"] = max(facts["opened"], st.st_atime)
             continue
         try:
             if st.st_dev != device:

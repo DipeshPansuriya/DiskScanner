@@ -104,6 +104,22 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/open-trash")[0], 200)
         self.assertEqual(self.opened[-1], "TRASH")
 
+    def test_suggestions(self):
+        root = self.app.root
+        os.makedirs(f"{root}/.npm/_cacache", exist_ok=True)
+        with open(f"{root}/.npm/_cacache/f", "wb") as f:
+            f.write(os.urandom(100_000))
+        self.app.tree = scan.scan(root)
+        self.app.suggest_minimum = 50_000
+        self.assertEqual(self.call("GET", "/api/suggestions", token=False)[0], 403)
+        status, data = self.call("GET", "/api/suggestions")
+        self.assertEqual(status, 200, data)
+        row = json.loads(data)["safe"]["rows"][0]
+        self.assertEqual(row["name"], "npm download cache")
+        item = {"id": row["items"][0]["id"], "file": row["items"][0]["file"]}
+        plan = json.loads(self.call("POST", "/api/preview", body={"items": [item]})[1])
+        self.assertIn(row["effect"], plan["items"][0]["what"])
+
 
 if __name__ == "__main__":
     unittest.main()
