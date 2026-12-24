@@ -40,21 +40,27 @@ def display(path):
     return path[len(DATA_VOLUME):] or "/" if path.startswith(DATA_VOLUME) else path
 
 
-def groups(tree, home, top=10):
-    """Every byte lands in exactly one group: a folder's own rule, else its parent's."""
+def group_list(tree, home):
+    """The group of every folder: its own rule, else its parent's."""
     exact = {(home + p[1:] if p.startswith("~") else p): name
              for name, places in PLACES.items() for p in places}
-    paths = [display(p) for p in tree.paths()]
     group = []
-    for i, name in enumerate(tree.names):
-        parent = tree.parents[i]
+    for i, path in enumerate(tree.paths()):
+        name, parent = tree.names[i], tree.parents[i]
         flags = tree.flags[i] | (tree.flags[parent] if i else 0)
         if (name in ("node_modules", ".venv")
                 or (name == "target" and flags & CARGO)
                 or (name in ("bin", "obj") and i and tree.flags[parent] & DOTNET)):
             group.append("Build output")
         else:
-            group.append(exact.get(paths[i]) or (group[parent] if i else "Other"))
+            group.append(exact.get(display(path)) or (group[parent] if i else "Other"))
+    return group
+
+
+def groups(tree, home, top=10):
+    """Every byte lands in exactly one group."""
+    paths = [display(p) for p in tree.paths()]
+    group = group_list(tree, home)
     inside = tree.own[:]
     for i in range(len(group) - 1, 0, -1):
         if group[tree.parents[i]] == group[i]:
@@ -63,7 +69,7 @@ def groups(tree, home, top=10):
     for i, g in enumerate(group):
         row = out.setdefault(g, {"name": g, "bytes": 0, "items": []})
         row["bytes"] += tree.own[i]
-        if i and g != group[tree.parents[i]] and g != "Other":
+        if i and g != group[tree.parents[i]] and g != "Other" and i not in tree.gone:
             row["items"].append({"id": i, "path": paths[i], "bytes": inside[i]})
     for row in out.values():
         row["items"] = sorted(row["items"], key=lambda x: -x["bytes"])[:top]
@@ -101,7 +107,8 @@ def load_snapshot(data_dir, name):
 def diff(tree, snapshot, minimum=MIN_DIR, top=100):
     """Folders that changed, largest change first. A new folder was under `minimum` before."""
     old = snapshot["dirs"]
-    now = {p: tree.total[i] for i, p in enumerate(tree.paths()) if not i or tree.total[i] >= minimum}
+    now = {p: tree.total[i] for i, p in enumerate(tree.paths())
+           if not i or (tree.total[i] >= minimum and i not in tree.gone)}
     change = {}
     for path in now.keys() | old.keys():
         size = now.get(path)

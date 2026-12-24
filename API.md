@@ -1,6 +1,6 @@
 # API
 
-All calls need the `X-Token` header and a local `Host`.
+All calls need the `X-Token` header and a local `Host`. POST calls also need a local `Origin`.
 
 | Call | Result |
 |------|--------|
@@ -12,3 +12,6 @@ All calls need the `X-Token` header and a local `Host`.
 | `GET /api/snapshots` | saved scans, newest first |
 | `GET /api/diff?since=NAME` | changed folders since that scan |
 | `POST /api/reveal` `{"id": N, "file": "name"}` | show in Finder |
+| `POST /api/preview` `{"items": [{"id": N, "file": null}]}` | per item: path, bytes, last change, what it is, why blocked; plus `confirm` id |
+| `POST /api/trash` `{"confirm": "..."}` | move the unblocked items; per item `ok` or `error` |
+| `POST /api/open-trash` | open the Trash in Finder |

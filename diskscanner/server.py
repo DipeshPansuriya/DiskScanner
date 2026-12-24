@@ -9,21 +9,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import report, scan
+from . import report, scan, trash
 
 STATIC = Path(__file__).parent / "static"
 PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 
 
+VERSION = 2
+
+
 def show_in_finder(path):
-    subprocess.run(["open", "-R", path], check=False, timeout=30)
+    subprocess.run(["/usr/bin/open", "-R", path], check=False, timeout=30)
+
+
+def open_trash_window():
+    subprocess.run(["/usr/bin/open", os.path.expanduser("~/.Trash")], check=False, timeout=30)
 
 
 class App:
-    def __init__(self, root, data_dir, home, workers, reveal=show_in_finder):
+    def __init__(self, root, data_dir, home, workers, bin, reveal=show_in_finder,
+                 open_trash=open_trash_window):
         self.root, self.data_dir, self.home, self.workers = root, data_dir, home, workers
-        self.reveal = reveal
+        self.reveal, self.open_trash, self.bin = reveal, open_trash, bin
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
         self.tree = None
@@ -52,7 +60,7 @@ class App:
             self.state.update(state="error", error=f"{type(e).__name__}: {e}")
 
     def status(self):
-        out = dict(self.state, disk=self.disk)
+        out = dict(self.state, disk=self.disk, version=VERSION)
         if out["state"] == "scanning":
             out["seconds"] = round(time.monotonic() - self.started, 1)
         tree = self.tree
@@ -63,42 +71,53 @@ class App:
                        denied=[report.display(p) for p in sorted(tree.denied)])
         return out
 
+    def item(self, i, name=None, **more):
+        """One row for the page, with why it cannot be moved (if it cannot)."""
+        path = report.display(self.tree.path(i))
+        if name is not None:
+            path = os.path.join(path, name)
+        return dict(more, id=i, file=name, path=path, lock=self.bin.guard.reason(path))
+
     def rows(self, i):
         tree = self.tree
         whole = tree.total[i] or 1
-        rows = [{"id": k, "name": tree.names[k], "bytes": tree.total[k], "dir": True,
-                 "denied": False, "empty": not tree.kids[k] and not tree.total[k]}
-                for k in tree.kids[i]]
         denied = set(tree.denied)
-        for r in rows:
-            r["denied"] = tree.path(r["id"]) in denied
+        rows = [self.item(k, name=None, name_=tree.names[k], bytes=tree.total[k], dir=True,
+                          denied=tree.path(k) in denied, empty=not tree.kids[k] and not tree.total[k])
+                for k in tree.kids[i]]
         big = [(n, s) for d, n, s in tree.big if d == i]
-        rows += [{"id": i, "name": n, "file": n, "bytes": s, "dir": False} for n, s in big]
+        rows += [self.item(i, n, name_=n, bytes=s, dir=False) for n, s in big]
         rest = tree.own[i] - sum(s for _, s in big)
         if rest > 0:
-            rows.append({"id": i, "name": "Smaller files", "bytes": rest, "dir": False})
+            rows.append({"name_": "Smaller files", "bytes": rest, "dir": False, "aggregate": True})
         for r in rows:
+            r["name"] = r.pop("name_")
             r["percent"] = round(100 * r["bytes"] / whole, 1)
-        return {"path": report.display(tree.path(i)), "bytes": tree.total[i],
+        crumbs, k = [], i
+        while k >= 0:
+            crumbs.append({"id": k, "name": tree.names[k] if k else "Mac"})
+            k = tree.parents[k]
+        return {"path": report.display(tree.path(i)), "bytes": tree.total[i], "crumbs": crumbs[::-1],
                 "rows": sorted(rows, key=lambda r: -r["bytes"])}
 
     def biggest(self, top=50):
         big = sorted(self.tree.big, key=lambda x: -x[2])[:top]
-        return [{"id": d, "file": n, "bytes": s,
-                 "path": report.display(os.path.join(self.tree.path(d), n))} for d, n, s in big]
+        return [self.item(d, n, bytes=s, dir=False) for d, n, s in big]
 
-    def target(self, body):
-        """Only things found by the scan can be shown, never a path sent by the page."""
-        tree = self.tree
-        i = body.get("id")
-        if not tree or type(i) is not int or not 0 <= i < len(tree.names):
-            raise ValueError("unknown item")
-        name = body.get("file")
-        if name is None:
-            return tree.path(i)
-        if not any(d == i and n == name for d, n, _ in tree.big):
-            raise ValueError("unknown item")
-        return os.path.join(tree.path(i), name)
+    def groups(self):
+        groups = report.groups(self.tree, self.home)
+        for g in groups:
+            g["items"] = [self.item(x["id"], bytes=x["bytes"], dir=True)
+                          for x in g["items"] if x["bytes"]]
+        return groups
+
+    def changes(self, since):
+        rows = report.diff(self.tree, report.load_snapshot(self.data_dir, since))
+        for r in rows:
+            i = self.tree.find(r["path"])
+            r.update(id=i, file=None, dir=True, path=report.display(r["path"]))
+            r["lock"] = self.bin.guard.reason(r["path"])
+        return rows
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -145,18 +164,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/tree":
                 i = int(query["id"])
-                app.target({"id": i})
+                app.tree.item_path({"id": i})
                 return self.send(200, app.rows(i))
             if url.path == "/api/groups":
-                return self.send(200, {"groups": report.groups(app.tree, app.home)})
+                return self.send(200, {"groups": app.groups()})
             if url.path == "/api/biggest":
                 return self.send(200, {"files": app.biggest()})
             if url.path == "/api/diff":
-                rows = report.diff(app.tree, report.load_snapshot(app.data_dir, query["since"]))
-                for r in rows:
-                    r["id"] = app.tree.find(r["path"])
-                    r["path"] = report.display(r["path"])
-                return self.send(200, {"rows": rows})
+                return self.send(200, {"rows": app.changes(query["since"])})
         except (KeyError, ValueError, OSError):
             return self.send(400, {"error": "bad request"})
         self.send(404, {"error": "not found"})
@@ -164,18 +179,34 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         app = self.server.app
         path = urlsplit(self.path).path
-        if not self.allowed(path):
+        port = self.server.server_address[1]
+        local = (f"http://127.0.0.1:{port}", f"http://localhost:{port}")
+        if not self.allowed(path) or self.headers.get("Origin") not in local:
             return self.send(403, {"error": "forbidden"})
-        if path == "/api/scan":
-            app.start_scan()
-            return self.send(200, {})
-        if path == "/api/reveal":
-            try:
-                length = min(int(self.headers.get("Content-Length", 0)), 10_000)
-                app.reveal(app.target(json.loads(self.rfile.read(length))))
-            except (ValueError, AttributeError):
-                return self.send(400, {"error": "unknown item"})
-            return self.send(200, {})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= length <= 1_000_000:
+                raise ValueError("too large")
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("bad request")
+            if path == "/api/scan":
+                app.start_scan()
+                return self.send(200, {})
+            if path == "/api/open-trash":
+                app.open_trash()
+                return self.send(200, {})
+            if path in ("/api/reveal", "/api/preview", "/api/trash"):
+                if not app.tree or app.state["state"] == "scanning":
+                    raise ValueError("wait for the scan to finish")
+                if path == "/api/reveal":
+                    app.reveal(app.tree.item_path(body))
+                    return self.send(200, {})
+                if path == "/api/preview":
+                    return self.send(200, app.bin.preview(app.tree, body.get("items")))
+                return self.send(200, app.bin.move(app.tree, body.get("confirm")))
+        except (ValueError, OSError) as e:
+            return self.send(400, {"error": str(e)})
         self.send(404, {"error": "not found"})
 
 

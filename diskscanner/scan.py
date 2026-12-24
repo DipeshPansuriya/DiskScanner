@@ -20,6 +20,7 @@ class Tree:
         self.big = []      # (folder id, file name, bytes)
         self.denied = []   # folders that could not be read
         self._links = set()
+        self.gone = set()  # folder ids moved to Trash since the scan
 
     def add(self, parent, name):
         self.names.append(name)
@@ -66,6 +67,43 @@ class Tree:
         for i in range(1, len(self.names)):
             out.append(os.path.join(out[self.parents[i]], self.names[i]))
         return out
+
+    def item_path(self, item):
+        """Path of something the scan found: a folder id, or a listed large file in it."""
+        i = item.get("id") if isinstance(item, dict) else None
+        if type(i) is not int or not 0 <= i < len(self.names) or i in self.gone:
+            raise ValueError("unknown item")
+        name = item.get("file")
+        if name is None:
+            return self.path(i)
+        if not any(d == i and n == name for d, n, _ in self.big):
+            raise ValueError("unknown item")
+        return os.path.join(self.path(i), name)
+
+    def remove(self, i, name=None):
+        """Take a folder, or one large file in folder `i`, out of the totals."""
+        if name is None:
+            size, count, at = self.total[i], self.files[i], self.parents[i]
+            self.kids[at].remove(i)
+            stack = [i]
+            while stack:
+                k = stack.pop()
+                stack += self.kids[k]
+                self.kids[k] = []
+                self.own[k] = self.total[k] = self.files[k] = 0
+                self.gone.add(k)
+            self.big = [b for b in self.big if b[0] not in self.gone]
+            gone_path = self.path(i)
+            self.denied = [d for d in self.denied if d != gone_path and not d.startswith(gone_path + "/")]
+        else:
+            size = next(s for d, n, s in self.big if d == i and n == name)
+            count, at = 1, i
+            self.big = [b for b in self.big if b[:2] != (i, name)]
+            self.own[i] -= size
+        while at >= 0:
+            self.total[at] -= size
+            self.files[at] -= count
+            at = self.parents[at]
 
     def find(self, path):
         rel = os.path.relpath(path, self.root)
