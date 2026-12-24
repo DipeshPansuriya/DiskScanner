@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk Scanner</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Disk Scanner</h1>
+    <button id="rescan">Scan again</button>
+  </header>
+  <dl id="disk"></dl>
+  <div class="meter" aria-hidden="true"><svg viewBox="0 0 100 1" preserveAspectRatio="none"><rect id="usedbar" height="1" width="0"/></svg></div>
+  <p id="progress" role="status"></p>
+  <nav role="tablist">
+    <button role="tab" data-view="folders" aria-selected="true">Folders</button>
+    <button role="tab" data-view="tools">By tool</button>
+    <button role="tab" data-view="grew">What grew</button>
+  </nav>
+  <section id="folders"><ul id="tree"></ul><details id="biggest"><summary>Biggest files</summary><ul></ul></details></section>
+  <section id="tools" hidden></section>
+  <section id="grew" hidden>
+    <label>Compare with <select id="since"></select></label>
+    <ul id="changes"></ul>
+  </section>
+  <details id="other"><summary>Space not in the folder list</summary><div></div></details>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
