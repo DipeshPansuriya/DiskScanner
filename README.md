@@ -11,7 +11,7 @@ To stop, close the Terminal window or press Ctrl+C. Needs Python 3, nothing else
 
 ## Move to Trash
 Use the button on a row, or tick several rows. A dialog shows path, size, last change and what each item is.
-Space is freed only after you empty the Trash in Finder. "Put Back" in the Trash restores an item.
+Space is freed only after you empty the Trash in Finder. To restore an item, drag it out of the Trash.
 
 It refuses:
 - anything outside your home folder, `/Applications`, `/opt` and temporary folders
