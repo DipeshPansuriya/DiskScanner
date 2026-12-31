@@ -43,6 +43,7 @@ Environment variables, both optional:
 | Variable | Effect |
 |----------|--------|
 | `DISKSCANNER_DATA` | folder for snapshots and `trash.log` (default: `data/` in the project) |
+| `DISKSCANNER_PROJECTS` | extra project roots to protect, separated by `:` (the folders that hold this app are already protected) |
 | `DISKSCANNER_NO_BROWSER` | set to any value to not open a browser tab; open the printed URL yourself |
 
 ## Move to Trash

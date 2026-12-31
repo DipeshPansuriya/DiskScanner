@@ -12,11 +12,14 @@ def main():
     project = Path(__file__).resolve().parent.parent
     data_dir = str(os.environ.get("DISKSCANNER_DATA") or project / "data")
     home = os.path.expanduser("~")
-    hubs = [f"{home}/Desktop/Dipesh/AI-Agents_V1", os.path.dirname(os.path.realpath(f"{home}/.agents/hub"))]
+    hubs = [os.path.dirname(os.path.realpath(f"{home}/.agents/hub"))]
+    extra = os.environ.get("DISKSCANNER_PROJECTS", "").split(os.pathsep)
+    projects = [os.path.abspath(os.path.expanduser(p)) for p in extra if p]
     tmp = os.path.realpath(tempfile.gettempdir())
     if not tmp.startswith("/private/var/folders/"):
         tmp = "/private/tmp"
-    guard = Guard(home, hubs=[h for h in hubs if h.startswith(f"{home}/")], own=str(project), tmp=tmp)
+    guard = Guard(home, hubs=[h for h in hubs if h.startswith(f"{home}/")], own=str(project), tmp=tmp,
+                  projects=projects)
     workers = min(6, max(2, (os.cpu_count() or 4) // 2))
     app = App(DATA_VOLUME, data_dir, home, workers, Bin(guard, data_dir))
     httpd = make_server(app)

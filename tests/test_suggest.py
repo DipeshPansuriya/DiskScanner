@@ -37,7 +37,7 @@ class SuggestTest(Base):
             self.assertTrue(row[key], key)
 
     def test_build_output_needs_its_project_file(self):
-        base = "Desktop/Dipesh/Project/app"
+        base = "Desktop/Work/Project/app"
         self.make(f"{base}/node_modules/a/f")
         self.make(f"{base}/target/f")
         self.make(f"{base}/bin/f")

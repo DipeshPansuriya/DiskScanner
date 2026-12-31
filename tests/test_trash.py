@@ -29,8 +29,8 @@ class Base(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.home = f"{self.tmp}/home"
-        self.own = f"{self.home}/Desktop/Dipesh/Project/DiskScanner"
-        self.guard = trash.Guard(self.home, hubs=[f"{self.home}/Desktop/Dipesh/AI-Agents_V1"],
+        self.own = f"{self.home}/Desktop/Work/Project/DiskScanner"
+        self.guard = trash.Guard(self.home, hubs=[f"{self.home}/Desktop/Work/agent-hub"],
                                  own=self.own, tmp=f"{self.tmp}/T")
         for d in (self.home, f"{self.tmp}/T", self.own):
             os.makedirs(d, exist_ok=True)
@@ -50,10 +50,10 @@ class GuardTest(Base):
         for rel in ("", "Library", "Library/Caches", "Library/Application Support", "Desktop", "Documents",
                     "Downloads", ".ssh", ".ssh/id", ".claude", ".claude/x/y", ".agents", ".Trash/x",
                     "Library/Keychains/login", "a/Keychains", "p/.env", "p/.env.prod", "p/prod.env",
-                    "p/.git", "p/.git/objects", "Desktop/Dipesh", "Desktop/Dipesh/Project",
-                    "Desktop/Dipesh/Project/CodeConverter", "Desktop/Dipesh/LocalAI-Cache",
-                    "Desktop/Dipesh/AI-Agents_V1", "Desktop/Dipesh/AI-Agents_V1/docs",
-                    "Desktop/Dipesh/Project/DiskScanner/data"):
+                    "p/.git", "p/.git/objects", "Desktop/Work", "Desktop/Work/Project",
+                    "Desktop/Work/Project/CodeConverter", "Desktop/Work/LocalAI-Cache",
+                    "Desktop/Work/agent-hub", "Desktop/Work/agent-hub/docs",
+                    "Desktop/Work/Project/DiskScanner/data"):
             self.assertTrue(self.guard.reason(self.h(rel).rstrip("/")), rel)
 
     def test_case_does_not_bypass(self):
@@ -65,10 +65,33 @@ class GuardTest(Base):
             self.assertTrue(self.guard.reason(p), p)
 
     def test_ordinary_items_allowed(self):
-        for p in (self.h("Desktop/Dipesh/Project/CodeConverter/target"), self.h("Downloads/a.iso"),
+        for p in (self.h("Desktop/Work/Project/CodeConverter/target"), self.h("Downloads/a.iso"),
                   self.h("Library/Caches/thing"), self.h(".cache/uv"), f"{self.tmp}/T/build",
                   "/Applications/Some.app", "/opt/homebrew", "/private/tmp/x"):
             self.assertIsNone(self.guard.reason(p), p)
+
+
+class ProjectRootTest(Base):
+    def guard_at(self, own, projects=()):
+        return trash.Guard(self.home, hubs=[], own=self.h(own), tmp=f"{self.tmp}/T", projects=projects)
+
+    def test_folders_that_hold_this_app_are_project_roots(self):
+        g = self.guard_at("Desktop/me/code/DiskScanner")
+        for rel in ("Desktop/me", "Desktop/me/code", "Desktop/me/cache", "Desktop/me/code/app"):
+            self.assertTrue(g.reason(self.h(rel)), rel)
+        self.assertIsNone(g.reason(self.h("Desktop/me/code/app/target")))
+
+    def test_home_and_standard_folders_are_never_project_roots(self):
+        for own in ("Downloads/DiskScanner", "DiskScanner"):
+            g = self.guard_at(own)
+            for rel in ("Downloads/a.iso", "Desktop/old", ".cache"):
+                self.assertIsNone(g.reason(self.h(rel)), f"{own}: {rel}")
+
+    def test_projects_setting_adds_roots(self):
+        g = self.guard_at("DiskScanner", projects=[self.h("Projects")])
+        for rel in ("Projects", "projects/app"):
+            self.assertTrue(g.reason(self.h(rel)), rel)
+        self.assertIsNone(g.reason(self.h("Projects/app/target")))
 
 
 class MoveTest(Base):

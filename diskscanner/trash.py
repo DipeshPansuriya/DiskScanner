@@ -40,6 +40,20 @@ def _inside(path, folder):
     return path == folder or path.startswith(folder.rstrip("/") + "/")
 
 
+STANDARD = ("Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures")
+
+
+def project_roots(home, own):
+    """The folders that hold this app, below the home and standard folders: projects live there."""
+    top = {_key(p) for p in (home, f"{home}/Library", *(f"{home}/{n}" for n in STANDARD))}
+    roots, folder = [], os.path.dirname(os.path.normpath(own))
+    while _inside(_key(folder), _key(home)):
+        if _key(folder) not in top:
+            roots.append(folder)
+        folder = os.path.dirname(folder)
+    return roots
+
+
 def name_reason(name):
     low = name.casefold()
     if low == ".git":
@@ -54,7 +68,8 @@ def name_reason(name):
 class Guard:
     """What may never be moved. Only items inside a few known places are even considered."""
 
-    def __init__(self, home, hubs, own, tmp):
+    def __init__(self, home, hubs, own, tmp, projects=()):
+        projects = [*project_roots(home, own), *projects]
         self.home, self.tmp = home, tmp
         h = _key(home)
         self.areas = [h, _key(tmp), "/applications", "/opt", "/private/tmp"]
@@ -63,9 +78,8 @@ class Guard:
             ("/private/tmp", "System temporary folder"), (tmp, "Your temporary folder itself"),
             (home, "Your home folder"), (f"{home}/Library", "Your Library folder"),
             *[(f"{home}/{n}", f"Your {n} folder")
-              for n in ("Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures")],
-            (f"{home}/Desktop/Dipesh", "All your projects"),
-            (f"{home}/Desktop/Dipesh/Project", "All your projects"),
+              for n in STANDARD],
+            *[(p, "All your projects") for p in projects],
         ]}
         self.trees = [(_key(p), why) for p, why in [
             *[(f"{home}/{n}", why) for n, why in (
@@ -75,7 +89,7 @@ class Guard:
             (own, "This app and its history"),
         ]]
         self.library = f"{h}/library"
-        self.projects = [f"{h}/desktop/dipesh", f"{h}/desktop/dipesh/project"]
+        self.projects = [_key(p) for p in projects]
 
     def reason(self, path):
         """Why `path` (as Finder shows it) is protected, or None."""
