@@ -1,0 +1,15 @@
+name: Bug report
+description: Something does not work as described
+labels: ["bug"]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: Include the error text. Remove secrets and private data. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you expected }
+  - type: input
+    attributes: { label: "Commit, operating system and tool versions" }
+    validations: { required: true }
