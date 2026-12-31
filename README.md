@@ -38,7 +38,7 @@ Scan time depends on how much is on the disk. To stop, close the Terminal window
 4. Empty the Trash in Finder when you are sure.
 
 ## Configuration
-Environment variables, both optional:
+Environment variables, all optional:
 
 | Variable | Effect |
 |----------|--------|
@@ -53,7 +53,7 @@ Space is freed only after you empty the Trash in Finder. To restore an item, dra
 It refuses:
 - anything outside your home folder, `/Applications`, `/opt` and temporary folders
 - your main folders (home, Desktop, Documents, Downloads, Library and its direct folders, project roots)
-- `.ssh`, `.claude`, `.agents`, Keychains, the agent hub, this app
+- `.ssh`, `.claude`, `.agents`, Keychains, this app
 - anything that is or contains a `.env` file or a `.git` folder, and links
 - items a program has open, or changed in the last 10 minutes
 
@@ -75,7 +75,6 @@ Every move is written to `data/trash.log`.
 - Some folders are protected by macOS and show "no permission". Full Disk Access is not required or requested.
 - macOS may ask whether Terminal can read other apps' data. You can say no; those folders are then listed as no permission.
 - Temporary folders change while tools run, so two scans can differ.
-
 - The in-use check sees your own programs, not ones run by the system or another user.
 
 ## Tests
