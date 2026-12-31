@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import stat
@@ -112,11 +111,14 @@ class ReportTest(Fixture):
         t = scan.scan(self.root)
         g = {x["name"]: x for x in report.groups(t, home=home)}
         self.assertEqual(g["AI models"]["bytes"], alloc(f"{home}/.cache/huggingface/m"))
-        self.assertEqual(g["Build output"]["bytes"],
-                         alloc(f"{home}/proj/target/debug/bin")
-                         + alloc(f"{home}/Library/Application Support/x/node_modules/n"))
-        self.assertEqual(g["App data"]["bytes"],
-                         alloc(f"{home}/Library/Application Support/x/data"))
+        self.assertEqual(
+            g["Build output"]["bytes"],
+            alloc(f"{home}/proj/target/debug/bin")
+            + alloc(f"{home}/Library/Application Support/x/node_modules/n"),
+        )
+        self.assertEqual(
+            g["App data"]["bytes"], alloc(f"{home}/Library/Application Support/x/data")
+        )
         self.assertEqual(sum(x["bytes"] for x in g.values()), t.total[0])
 
     def test_growth_diff(self):
@@ -128,7 +130,10 @@ class ReportTest(Fixture):
         write(self.p("a/g"), 3_000_000)
         os.remove(self.p("gone/f"))
         now = scan.scan(self.root)
-        rows = {r["path"]: r for r in report.diff(now, report.load_snapshot(data, old), minimum=100_000)}
+        rows = {
+            r["path"]: r
+            for r in report.diff(now, report.load_snapshot(data, old), minimum=100_000)
+        }
         self.assertEqual(rows[self.p("a")]["change"], alloc(self.p("a/g")))
         self.assertLess(rows[self.p("gone")]["change"], 0)
 

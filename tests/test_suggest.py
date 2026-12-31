@@ -15,8 +15,15 @@ class SuggestTest(Base):
     def run_it(self, snapshot=None, opened=(), minimum=MIN):
         tree = scan.scan(self.tmp, big=MIN)
         opened = None if opened is None else list(opened)
-        return tree, suggest.suggestions(tree, self.home, f"{self.tmp}/T", self.guard, opened,
-                                         snapshot=snapshot, minimum=minimum)
+        return tree, suggest.suggestions(
+            tree,
+            self.home,
+            f"{self.tmp}/T",
+            self.guard,
+            opened,
+            snapshot=snapshot,
+            minimum=minimum,
+        )
 
     def places(self, out, level):
         return [row["where"] for row in out[level]["rows"]]
@@ -29,9 +36,13 @@ class SuggestTest(Base):
         self.make(".npm/_cacache/f", 200_000)
         self.make(".local/share/hub-dropped/old/f")
         _, out = self.run_it()
-        self.assertEqual(self.places(out, "safe"), ["~/.npm/_cacache", "~/.cache/uv/archive-v0"])
+        self.assertEqual(
+            self.places(out, "safe"), ["~/.npm/_cacache", "~/.cache/uv/archive-v0"]
+        )
         self.assertEqual(self.places(out, "check"), ["~/.local/share/hub-dropped"])
-        self.assertEqual(out["safe"]["total"], sum(r["bytes"] for r in out["safe"]["rows"]))
+        self.assertEqual(
+            out["safe"]["total"], sum(r["bytes"] for r in out["safe"]["rows"])
+        )
         row = out["safe"]["rows"][0]
         for key in ("name", "why", "effect", "changed", "opened", "items"):
             self.assertTrue(row[key], key)
@@ -46,7 +57,9 @@ class SuggestTest(Base):
         for name in ("package.json", "package-lock.json", "Cargo.toml", "app.csproj"):
             self.make(f"{base}/{name}", 10)
         _, out = self.run_it()
-        self.assertEqual(sorted(self.places(out, "safe")), [f"~/{base}/bin", f"~/{base}/target"])
+        self.assertEqual(
+            sorted(self.places(out, "safe")), [f"~/{base}/bin", f"~/{base}/target"]
+        )
         self.assertEqual(self.places(out, "check"), [f"~/{base}/node_modules"])
 
     def test_installed_packages_are_always_check_first(self):
@@ -55,7 +68,9 @@ class SuggestTest(Base):
         self.make("p/b/.venv/f")
         self.make("p/b/uv.lock", 10)
         _, out = self.run_it()
-        self.assertEqual(sorted(self.places(out, "check")), ["~/p/a/node_modules", "~/p/b/.venv"])
+        self.assertEqual(
+            sorted(self.places(out, "check")), ["~/p/a/node_modules", "~/p/b/.venv"]
+        )
         self.assertEqual(self.places(out, "safe"), [])
 
     def test_no_build_output_inside_apps_library_or_hidden_folders(self):
@@ -78,7 +93,9 @@ class SuggestTest(Base):
         self.make(".local/share/hub-dropped/dirty/f")
         self.make(".local/share/hub-dropped/dirty/.env", 10)
         _, out = self.run_it()
-        self.assertEqual(self.places(out, "check"), ["~/.local/share/hub-dropped/clean"])
+        self.assertEqual(
+            self.places(out, "check"), ["~/.local/share/hub-dropped/clean"]
+        )
 
     def test_nothing_is_counted_twice(self):
         self.make(".local/share/hub-dropped/one/f")
@@ -86,7 +103,10 @@ class SuggestTest(Base):
         self.make("p/a/node_modules/b/package.json", 10)
         self.make("p/a/package.json", 10)
         _, out = self.run_it()
-        self.assertEqual(sorted(self.everything(out)), ["~/.local/share/hub-dropped", "~/p/a/node_modules"])
+        self.assertEqual(
+            sorted(self.everything(out)),
+            ["~/.local/share/hub-dropped", "~/p/a/node_modules"],
+        )
 
     def test_small_items_are_skipped(self):
         self.make(".npm/_cacache/f", 60_000)
@@ -96,7 +116,7 @@ class SuggestTest(Base):
 
     def test_unknown_folder_is_never_safe_and_only_listed_when_it_grew(self):
         self.make("mystery/f", 200_000)
-        tree, out = self.run_it()
+        _tree, out = self.run_it()
         self.assertEqual((self.everything(out), out["look"]), ([], []))
         old = {"dirs": {self.tmp: 0}}
         _, out = self.run_it(snapshot=old)
@@ -115,17 +135,28 @@ class SuggestTest(Base):
 
     def test_each_model_counts_only_its_own_shared_blobs(self):
         hub = ".cache/huggingface/hub"
-        for name, size in (("aa/mine", 80_000), ("bb/both", 70_000), ("cc/other", 90_000)):
+        for name, size in (
+            ("aa/mine", 80_000),
+            ("bb/both", 70_000),
+            ("cc/other", 90_000),
+        ):
             self.make(f"{hub}/blobs/{name}", size)
-        for model, blobs in (("models--org--one", ["aa/mine", "bb/both"]),
-                             ("models--org--two", ["bb/both", "cc/other"])):
+        for model, blobs in (
+            ("models--org--one", ["aa/mine", "bb/both"]),
+            ("models--org--two", ["bb/both", "cc/other"]),
+        ):
             os.makedirs(self.h(f"{hub}/{model}/blobs"))
             for blob in blobs:
-                os.symlink(f"../../blobs/{blob}", self.h(f"{hub}/{model}/blobs/{os.path.basename(blob)}"))
+                os.symlink(
+                    f"../../blobs/{blob}",
+                    self.h(f"{hub}/{model}/blobs/{os.path.basename(blob)}"),
+                )
         tree, out = self.run_it()
         rows = {r["name"]: r for r in out["check"]["rows"]}
         self.assertEqual(sorted(rows), ["AI model org/one", "AI model org/two"])
-        self.assertEqual([i["file"] for i in rows["AI model org/one"]["items"]], [None, "mine"])
+        self.assertEqual(
+            [i["file"] for i in rows["AI model org/one"]["items"]], [None, "mine"]
+        )
         for row in rows.values():
             for item in row["items"]:
                 self.assertEqual(tree.item_path(item), item["path"])

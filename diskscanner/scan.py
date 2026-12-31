@@ -1,14 +1,15 @@
 """Read-only folder scanner. Allocated size, hard links once, one volume, no symlinks."""
+
 import multiprocessing
 import os
 import stat
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 
-BIG = 100_000_000          # files at least this large are listed by name
-CARGO, DOTNET = 1, 2       # folder flags used to recognise build output
-_DATALESS = 0x40000000     # cloud-only folder: listing it would download it
+BIG = 100_000_000  # files at least this large are listed by name
+CARGO, DOTNET = 1, 2  # folder flags used to recognise build output
+_DATALESS = 0x40000000  # cloud-only folder: listing it would download it
 
-_counters = None           # (files, bytes) shared with worker processes
+_counters = None  # (files, bytes) shared with worker processes
 
 
 class Tree:
@@ -17,8 +18,8 @@ class Tree:
     def __init__(self, root):
         self.root = root
         self.names, self.parents, self.own, self.count, self.flags = [], [], [], [], []
-        self.big = []      # (folder id, file name, bytes)
-        self.denied = []   # folders that could not be read
+        self.big = []  # (folder id, file name, bytes)
+        self.denied = []  # folders that could not be read
         self._links = set()
         self.gone = set()  # folder ids moved to Trash since the scan
 
@@ -94,7 +95,11 @@ class Tree:
                 self.gone.add(k)
             self.big = [b for b in self.big if b[0] not in self.gone]
             gone_path = self.path(i)
-            self.denied = [d for d in self.denied if d != gone_path and not d.startswith(gone_path + "/")]
+            self.denied = [
+                d
+                for d in self.denied
+                if d != gone_path and not d.startswith(gone_path + "/")
+            ]
         else:
             size = next(s for d, n, s in self.big if d == i and n == name)
             count, at = 1, i
@@ -210,8 +215,9 @@ def scan(root, workers=1, units=600, big=BIG, progress=None):
             queue += [(tree.add(i, n), os.path.join(path, n)) for n in subdirs]
         ctx = multiprocessing.get_context("spawn")
         files, size = ctx.Value("q", sum(tree.count)), ctx.Value("q", sum(tree.own))
-        with ProcessPoolExecutor(workers, mp_context=ctx, initializer=_init,
-                                 initargs=(files, size)) as pool:
+        with ProcessPoolExecutor(
+            workers, mp_context=ctx, initializer=_init, initargs=(files, size)
+        ) as pool:
             jobs = [(i, pool.submit(_walk, path, dev, big)) for i, path in queue[head:]]
             waiting = {f for _, f in jobs}
             while waiting:

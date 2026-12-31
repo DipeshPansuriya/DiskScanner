@@ -1,4 +1,5 @@
 """Loopback-only web server. Host check on everything, per-run token on every API call."""
+
 import json
 import os
 import secrets
@@ -9,11 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import report, scan, suggest, trash
+from . import report, scan, suggest
 
 STATIC = Path(__file__).parent / "static"
-PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-         "/style.css": ("style.css", "text/css")}
+PAGES = {
+    "/": ("index.html", "text/html"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/style.css": ("style.css", "text/css"),
+}
 
 
 VERSION = 3
@@ -24,13 +28,28 @@ def show_in_finder(path):
 
 
 def open_trash_window():
-    subprocess.run(["/usr/bin/open", os.path.expanduser("~/.Trash")], check=False, timeout=30)
+    subprocess.run(
+        ["/usr/bin/open", os.path.expanduser("~/.Trash")], check=False, timeout=30
+    )
 
 
 class App:
-    def __init__(self, root, data_dir, home, workers, bin, reveal=show_in_finder,
-                 open_trash=open_trash_window):
-        self.root, self.data_dir, self.home, self.workers = root, data_dir, home, workers
+    def __init__(
+        self,
+        root,
+        data_dir,
+        home,
+        workers,
+        bin,
+        reveal=show_in_finder,
+        open_trash=open_trash_window,
+    ):
+        self.root, self.data_dir, self.home, self.workers = (
+            root,
+            data_dir,
+            home,
+            workers,
+        )
         self.reveal, self.open_trash, self.bin = reveal, open_trash, bin
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -39,7 +58,7 @@ class App:
         self.disk = report.disk_info()
         self.started = 0
         self.suggest_minimum = suggest.MINIMUM
-        self.found = (None, None)     # (the scan it was worked out for, the suggestions)
+        self.found = (None, None)  # (the scan it was worked out for, the suggestions)
         self.finding = threading.Lock()
 
     def start_scan(self):
@@ -52,14 +71,17 @@ class App:
 
     def _scan(self):
         try:
-            tree = scan.scan(self.root, workers=self.workers,
-                             progress=lambda p: self.state.update(progress=p))
+            tree = scan.scan(
+                self.root,
+                workers=self.workers,
+                progress=lambda p: self.state.update(progress=p),
+            )
             seconds = time.monotonic() - self.started
             disk = report.disk_info()
             report.save_snapshot(tree, self.data_dir)
             self.tree, self.disk = tree, disk
             self.state.update(state="done", seconds=round(seconds, 1))
-        except Exception as e:  # shown on the page, not lost in a thread
+        except Exception as e:  # noqa: BLE001 - shown on the page, not lost in a thread
             self.state.update(state="error", error=f"{type(e).__name__}: {e}")
 
     def status(self):
@@ -69,9 +91,12 @@ class App:
         tree = self.tree
         if tree:
             data = next((v["bytes"] for v in self.disk["volumes"] if v["data"]), None)
-            out.update(measured=tree.total[0], files=tree.files[0],
-                       data_gap=None if data is None else data - tree.total[0],
-                       denied=[report.display(p) for p in sorted(tree.denied)])
+            out.update(
+                measured=tree.total[0],
+                files=tree.files[0],
+                data_gap=None if data is None else data - tree.total[0],
+                denied=[report.display(p) for p in sorted(tree.denied)],
+            )
         return out
 
     def item(self, i, name=None, **more):
@@ -85,14 +110,30 @@ class App:
         tree = self.tree
         whole = tree.total[i] or 1
         denied = set(tree.denied)
-        rows = [self.item(k, name=None, name_=tree.names[k], bytes=tree.total[k], dir=True,
-                          denied=tree.path(k) in denied, empty=not tree.kids[k] and not tree.total[k])
-                for k in tree.kids[i]]
+        rows = [
+            self.item(
+                k,
+                name=None,
+                name_=tree.names[k],
+                bytes=tree.total[k],
+                dir=True,
+                denied=tree.path(k) in denied,
+                empty=not tree.kids[k] and not tree.total[k],
+            )
+            for k in tree.kids[i]
+        ]
         big = [(n, s) for d, n, s in tree.big if d == i]
         rows += [self.item(i, n, name_=n, bytes=s, dir=False) for n, s in big]
         rest = tree.own[i] - sum(s for _, s in big)
         if rest > 0:
-            rows.append({"name_": "Smaller files", "bytes": rest, "dir": False, "aggregate": True})
+            rows.append(
+                {
+                    "name_": "Smaller files",
+                    "bytes": rest,
+                    "dir": False,
+                    "aggregate": True,
+                }
+            )
         for r in rows:
             r["name"] = r.pop("name_")
             r["percent"] = round(100 * r["bytes"] / whole, 1)
@@ -100,8 +141,12 @@ class App:
         while k >= 0:
             crumbs.append({"id": k, "name": tree.names[k] if k else "Mac"})
             k = tree.parents[k]
-        return {"path": report.display(tree.path(i)), "bytes": tree.total[i], "crumbs": crumbs[::-1],
-                "rows": sorted(rows, key=lambda r: -r["bytes"])}
+        return {
+            "path": report.display(tree.path(i)),
+            "bytes": tree.total[i],
+            "crumbs": crumbs[::-1],
+            "rows": sorted(rows, key=lambda r: -r["bytes"]),
+        }
 
     def biggest(self, top=50):
         big = sorted(self.tree.big, key=lambda x: -x[2])[:top]
@@ -110,27 +155,50 @@ class App:
     def groups(self):
         groups = report.groups(self.tree, self.home)
         for g in groups:
-            g["items"] = [self.item(x["id"], bytes=x["bytes"], dir=True)
-                          for x in g["items"] if x["bytes"]]
+            g["items"] = [
+                self.item(x["id"], bytes=x["bytes"], dir=True)
+                for x in g["items"]
+                if x["bytes"]
+            ]
         return groups
 
     def suggestions(self):
         with self.finding:
             tree = self.tree
             if self.found[0] is not tree:
-                earlier = report.list_snapshots(self.data_dir)[1:]   # the newest one is this scan
-                snapshot = report.load_snapshot(self.data_dir, earlier[0]) if earlier else None
+                earlier = report.list_snapshots(self.data_dir)[
+                    1:
+                ]  # the newest one is this scan
+                snapshot = (
+                    report.load_snapshot(self.data_dir, earlier[0]) if earlier else None
+                )
                 tmp = self.bin.guard.tmp
-                self.found = (tree, suggest.suggestions(tree, self.home, tmp, self.bin.guard, self.bin._open(),
-                                                        snapshot=snapshot, minimum=self.suggest_minimum))
+                self.found = (
+                    tree,
+                    suggest.suggestions(
+                        tree,
+                        self.home,
+                        tmp,
+                        self.bin.guard,
+                        self.bin._open(),
+                        snapshot=snapshot,
+                        minimum=self.suggest_minimum,
+                    ),
+                )
             return suggest.current(self.found[1], tree)
 
     def preview(self, items):
         plan = self.bin.preview(self.tree, items)
         tree, found = self.found
-        if tree is self.tree:   # say what the suggestion said, not the general group text
-            says = {x["path"]: f"{row['name']}. {row['effect']}" for level in ("safe", "check")
-                    for row in found[level]["rows"] for x in row["items"]}
+        if (
+            tree is self.tree
+        ):  # say what the suggestion said, not the general group text
+            says = {
+                x["path"]: f"{row['name']}. {row['effect']}"
+                for level in ("safe", "check")
+                for row in found[level]["rows"]
+                for x in row["items"]
+            }
             for row in plan["items"]:
                 row["what"] = says.get(row["path"], row["what"])
         return plan
@@ -156,8 +224,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'",
+        )
         self.end_headers()
         self.wfile.write(body)
 
@@ -215,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("too large")
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
-                raise ValueError("bad request")
+                raise ValueError("bad request")  # noqa: TRY004 - answered as 400
             if path == "/api/scan":
                 app.start_scan()
                 return self.send(200, {})

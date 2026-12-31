@@ -30,8 +30,12 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.home = f"{self.tmp}/home"
         self.own = f"{self.home}/Desktop/Work/Project/DiskScanner"
-        self.guard = trash.Guard(self.home, hubs=[f"{self.home}/Desktop/Work/agent-hub"],
-                                 own=self.own, tmp=f"{self.tmp}/T")
+        self.guard = trash.Guard(
+            self.home,
+            hubs=[f"{self.home}/Desktop/Work/agent-hub"],
+            own=self.own,
+            tmp=f"{self.tmp}/T",
+        )
         for d in (self.home, f"{self.tmp}/T", self.own):
             os.makedirs(d, exist_ok=True)
 
@@ -41,19 +45,59 @@ class Base(unittest.TestCase):
 
 class GuardTest(Base):
     def test_system_places_refused(self):
-        for p in ("/", "/System", "/System/Library/x", "/Library", "/Library/Logs", "/usr/local/x",
-                  "/bin/ls", "/sbin", "/private", "/private/var", "/private/var/db/x", "/private/etc/x",
-                  "/private/tmp", "/opt", "/Applications", "/Users", "/Users/other/file", "/cores", "/Volumes/x"):
+        for p in (
+            "/",
+            "/System",
+            "/System/Library/x",
+            "/Library",
+            "/Library/Logs",
+            "/usr/local/x",
+            "/bin/ls",
+            "/sbin",
+            "/private",
+            "/private/var",
+            "/private/var/db/x",
+            "/private/etc/x",
+            "/private/tmp",
+            "/opt",
+            "/Applications",
+            "/Users",
+            "/Users/other/file",
+            "/cores",
+            "/Volumes/x",
+        ):
             self.assertTrue(self.guard.reason(p), p)
 
     def test_personal_places_refused(self):
-        for rel in ("", "Library", "Library/Caches", "Library/Application Support", "Desktop", "Documents",
-                    "Downloads", ".ssh", ".ssh/id", ".claude", ".claude/x/y", ".agents", ".Trash/x",
-                    "Library/Keychains/login", "a/Keychains", "p/.env", "p/.env.prod", "p/prod.env",
-                    "p/.git", "p/.git/objects", "Desktop/Work", "Desktop/Work/Project",
-                    "Desktop/Work/Project/CodeConverter", "Desktop/Work/LocalAI-Cache",
-                    "Desktop/Work/agent-hub", "Desktop/Work/agent-hub/docs",
-                    "Desktop/Work/Project/DiskScanner/data"):
+        for rel in (
+            "",
+            "Library",
+            "Library/Caches",
+            "Library/Application Support",
+            "Desktop",
+            "Documents",
+            "Downloads",
+            ".ssh",
+            ".ssh/id",
+            ".claude",
+            ".claude/x/y",
+            ".agents",
+            ".Trash/x",
+            "Library/Keychains/login",
+            "a/Keychains",
+            "p/.env",
+            "p/.env.prod",
+            "p/prod.env",
+            "p/.git",
+            "p/.git/objects",
+            "Desktop/Work",
+            "Desktop/Work/Project",
+            "Desktop/Work/Project/CodeConverter",
+            "Desktop/Work/LocalAI-Cache",
+            "Desktop/Work/agent-hub",
+            "Desktop/Work/agent-hub/docs",
+            "Desktop/Work/Project/DiskScanner/data",
+        ):
             self.assertTrue(self.guard.reason(self.h(rel).rstrip("/")), rel)
 
     def test_case_does_not_bypass(self):
@@ -65,19 +109,33 @@ class GuardTest(Base):
             self.assertTrue(self.guard.reason(p), p)
 
     def test_ordinary_items_allowed(self):
-        for p in (self.h("Desktop/Work/Project/CodeConverter/target"), self.h("Downloads/a.iso"),
-                  self.h("Library/Caches/thing"), self.h(".cache/uv"), f"{self.tmp}/T/build",
-                  "/Applications/Some.app", "/opt/homebrew", "/private/tmp/x"):
+        for p in (
+            self.h("Desktop/Work/Project/CodeConverter/target"),
+            self.h("Downloads/a.iso"),
+            self.h("Library/Caches/thing"),
+            self.h(".cache/uv"),
+            f"{self.tmp}/T/build",
+            "/Applications/Some.app",
+            "/opt/homebrew",
+            "/private/tmp/x",
+        ):
             self.assertIsNone(self.guard.reason(p), p)
 
 
 class ProjectRootTest(Base):
     def guard_at(self, own, projects=()):
-        return trash.Guard(self.home, hubs=[], own=self.h(own), tmp=f"{self.tmp}/T", projects=projects)
+        return trash.Guard(
+            self.home, hubs=[], own=self.h(own), tmp=f"{self.tmp}/T", projects=projects
+        )
 
     def test_folders_that_hold_this_app_are_project_roots(self):
         g = self.guard_at("Desktop/me/code/DiskScanner")
-        for rel in ("Desktop/me", "Desktop/me/code", "Desktop/me/cache", "Desktop/me/code/app"):
+        for rel in (
+            "Desktop/me",
+            "Desktop/me/code",
+            "Desktop/me/cache",
+            "Desktop/me/code/app",
+        ):
             self.assertTrue(g.reason(self.h(rel)), rel)
         self.assertIsNone(g.reason(self.h("Desktop/me/code/app/target")))
 
@@ -155,7 +213,13 @@ class MoveTest(Base):
 
     def test_item_not_in_scan(self):
         b = self.make()
-        for bad in ({"id": 10**9}, {"id": "1"}, {"id": 0, "file": "nope"}, {"path": "/etc"}, {}):
+        for bad in (
+            {"id": 10**9},
+            {"id": "1"},
+            {"id": 0, "file": "nope"},
+            {"path": "/etc"},
+            {},
+        ):
             with self.assertRaises(ValueError):
                 b.preview(self.tree, [bad])
         with self.assertRaises(ValueError):
@@ -212,6 +276,7 @@ class MoveTest(Base):
     def test_failed_open_check_refuses(self):
         def broken():
             raise subprocess.TimeoutExpired("lsof", 1)
+
         b = self.make(open_files=broken)
         p = self.preview(b, "work/one")
         self.assertIn("check", p["items"][0]["blocked"])
@@ -227,6 +292,7 @@ class MoveTest(Base):
             if path.endswith("two"):
                 raise OSError("disk says no")
             self.mover(path)
+
         b = self.make(mover=mover)
         p = self.preview(b, "work/one", "work/two")
         results = {r["path"]: r for r in b.move(self.tree, p["confirm"])["results"]}
@@ -249,7 +315,9 @@ class MoveTest(Base):
         age(self.h("work"))
         self.tree = scan.scan(self.home, big=500_000)
         b = trash.Bin(self.guard, self.data, open_files=list, mover=self.mover)
-        p = b.preview(self.tree, [{"id": self.tree.find(self.h("work")), "file": "big"}])
+        p = b.preview(
+            self.tree, [{"id": self.tree.find(self.h("work")), "file": "big"}]
+        )
         self.assertTrue(b.move(self.tree, p["confirm"])["results"][0]["ok"])
         self.assertEqual(self.tree.big, [])
 
