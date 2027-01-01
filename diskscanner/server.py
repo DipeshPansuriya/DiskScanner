@@ -270,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"rows": app.changes(query["since"])})
         except (KeyError, ValueError, OSError):
             return self.send(400, {"error": "bad request"})
-        self.send(404, {"error": "not found"})
+        return self.send(404, {"error": "not found"})
 
     def do_POST(self):
         app = self.server.app
@@ -303,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, app.bin.move(app.tree, body.get("confirm")))
         except (ValueError, OSError) as e:
             return self.send(400, {"error": str(e)})
-        self.send(404, {"error": "not found"})
+        return self.send(404, {"error": "not found"})
 
 
 def make_server(app, port=0):

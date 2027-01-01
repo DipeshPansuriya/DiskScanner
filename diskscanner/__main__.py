@@ -39,7 +39,7 @@ def main():
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl+C is the normal way to stop
     finally:
         httpd.server_close()
 
